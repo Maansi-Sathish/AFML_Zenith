@@ -32,6 +32,11 @@ from models import build_lm, count_params, set_seed
 
 V = 8192
 MAX_LEN = 4096  # positional-encoding table size in models.py
+SIZES = {  # (d_model, n_layer, n_head); base is the size used for the real training runs
+    "small": dict(d_model=192, n_layer=4, n_head=3),
+    "base": dict(d_model=320, n_layer=6, n_head=5),
+    "large": dict(d_model=512, n_layer=8, n_head=8),
+}
 
 
 def git_commit():
@@ -103,6 +108,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arch", choices=["transformer", "lstm", "cfc"], required=True)
     ap.add_argument("--impl", choices=["optimized", "naive"], default="optimized")
+    ap.add_argument("--size", choices=list(SIZES), default="base", help="model size preset (base ~10M params)")
     ap.add_argument("--phases", default="train")
     ap.add_argument("--seq_lens", default="256")
     ap.add_argument("--batch_sizes", default="32")
@@ -136,6 +142,12 @@ def main():
 
     def get_model(impl):
         if impl not in models:
+
+            kw = dict(SIZES[args.size])
+            if args.size != "base" and args.arch != "transformer":
+                # match LSTM/CfC to the Transformer of the same preset
+                kw["target_params"] = count_params(build_lm("transformer", impl="optimized", **SIZES[args.size]))
+            m = build_lm(args.arch, impl=impl, **kw).to(device)
             m = build_lm(args.arch, impl=impl).to(device)
             if args.compile:
                 try:
@@ -173,6 +185,7 @@ def main():
                         print(f"[dry] {tag}: ok, {(time.perf_counter() - t0) / 2:.3f}s per call, params={n_params:,}")
                         continue
                     print(f"measuring {tag} ...")
+                    meta = dict(model=args.arch, dataset="synthetic-ids" if args.size == "base" else f"synthetic-ids-{args.size}", impl=impl, phase=phase,
                     meta = dict(model=args.arch, dataset="synthetic-ids", impl=impl, phase=phase,
                                 seed=args.seed, params=n_params, batch_size=B, seq_len=T, commit=commit)
                     rows = run_measured(fn, n_items, meta, out_csv=args.out_csv, idle_w=idle_w,
