@@ -148,7 +148,6 @@ def main():
                 # match LSTM/CfC to the Transformer of the same preset
                 kw["target_params"] = count_params(build_lm("transformer", impl="optimized", **SIZES[args.size]))
             m = build_lm(args.arch, impl=impl, **kw).to(device)
-            m = build_lm(args.arch, impl=impl).to(device)
             if args.compile:
                 try:
                     m = torch.compile(m)  # CfC loops over time in Python: compile can be very slow
@@ -186,7 +185,6 @@ def main():
                         continue
                     print(f"measuring {tag} ...")
                     meta = dict(model=args.arch, dataset="synthetic-ids" if args.size == "base" else f"synthetic-ids-{args.size}", impl=impl, phase=phase,
-                    meta = dict(model=args.arch, dataset="synthetic-ids", impl=impl, phase=phase,
                                 seed=args.seed, params=n_params, batch_size=B, seq_len=T, commit=commit)
                     rows = run_measured(fn, n_items, meta, out_csv=args.out_csv, idle_w=idle_w,
                                         warmup_s=args.warmup_s, min_duration=args.min_duration,
